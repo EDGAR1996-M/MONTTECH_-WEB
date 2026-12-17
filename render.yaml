@@ -1,0 +1,33 @@
+# Render Blueprint for MONTTECH API + existing PostgreSQL.
+# Secrets are intentionally manual and must be entered in Render's private Environment UI.
+services:
+  - type: web
+    name: monttech-api
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: monttech-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: monttech-db
+    databaseName: monttech_db
+    user: monttech_db_user
+    plan: free
+    region: ohio
+    postgresMajorVersion: 18
