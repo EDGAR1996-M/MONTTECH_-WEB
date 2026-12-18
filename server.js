@@ -48,6 +48,27 @@ app.use(helmet({
   },
   crossOriginEmbedderPolicy: false
 }));
+// CORS restringido al sitio público de MONTTECH. Las sesiones viajan con credenciales.
+const allowedOrigins = new Set([
+  process.env.FRONTEND_ORIGIN || 'https://monttech-web.onrender.com',
+  ...(production ? [] : ['http://localhost:5500', 'http://127.0.0.1:5500'])
+]);
+app.use((req, res, next) => {
+  const origin = req.get('Origin');
+  if (origin && !allowedOrigins.has(origin)) {
+    return res.status(403).json({ error: 'Origen no autorizado.' });
+  }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token');
+    res.vary('Origin');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 app.use(express.json({ limit: '8mb' }));
 app.use((req, res, next) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
