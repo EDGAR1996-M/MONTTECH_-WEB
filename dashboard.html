@@ -108,6 +108,12 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
 <div class="agro-table-wrap"><table class="agro-table"><thead><tr><th>Variable</th><th>Tratamiento</th><th>n</th><th>Media</th><th>Desv. estándar</th><th>CV (%)</th></tr></thead><tbody id="agro-table"><tr><td colspan="6" class="empty">Aún no hay mediciones agrícolas importadas.</td></tr></tbody></table></div>
 <p class="panel-sub" id="agro-note">Se mostrarán estadísticas descriptivas por tratamiento. No se generan conclusiones causales automáticamente.</p>
 </section>
+<section class="panel agro-panel" aria-labelledby="infer-title" style="margin-bottom:18px">
+<div class="panel-head"><div><div class="eyebrow">MONTTECH · INFERENCIA</div><h2 id="infer-title">Comparación estadística entre tratamientos</h2><p class="panel-sub">ANOVA de un factor para comparar las medias de dos o más grupos independientes.</p></div><label class="panel-sub">Nivel de significancia<select class="select" id="infer-alpha"><option value="0.05">α = 0,05</option><option value="0.01">α = 0,01</option><option value="0.10">α = 0,10</option></select></label></div>
+<div class="stats-grid"><article><span>Grupos válidos</span><strong id="infer-groups">—</strong></article><article><span>F calculada</span><strong id="infer-f">—</strong></article><article><span>Valor p</span><strong id="infer-p">—</strong></article><article><span>gl entre / dentro</span><strong id="infer-df">—</strong></article><article><span>Decisión</span><strong id="infer-decision">—</strong></article></div>
+<div class="table-scroll" style="margin-top:14px"><table><thead><tr><th>Tratamiento</th><th>n</th><th>Media</th><th>Desv. estándar</th></tr></thead><tbody id="infer-groups-table"><tr><td colspan="4" class="empty">Carga datos AgroData para comparar tratamientos.</td></tr></tbody></table></div>
+<p class="panel-sub" id="infer-note" aria-live="polite">Se requieren al menos dos tratamientos y dos observaciones válidas por tratamiento. Revisa independencia, distribución de residuos y homogeneidad de varianzas antes de interpretar el resultado.</p>
+</section>
 <p class="footnote"><strong>Nota:</strong> los datos iniciales son ficticios. Puedes analizar CSV, Excel, PDF, Word (.docx), TXT, TSV o JSON; la extracción se realiza localmente en tu navegador. Otros formatos pueden adjuntarse al proyecto. Para AgroData usa la plantilla específica con columnas de cultivo, variedad, tratamiento, variable, unidad y repetición. Los resultados son descriptivos; no sustituyen un análisis inferencial.</p>
 </main>
 <footer class="shell">MONTTECH · Tecnología y soluciones inteligentes · DataLab demostrativo</footer>
@@ -227,6 +233,28 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
     byId('agro-note').textContent='Estadística descriptiva · media, desviación estándar muestral y CV. La media mayor no implica por sí sola que un tratamiento sea estadísticamente superior.';
   }
 
+  // Funciones numéricas para calcular la cola superior de la distribución F.
+  function logGamma(z){const p=[676.5203681218851,-1259.1392167224028,771.3234287776531,-176.6150291621406,12.507343278686905,-0.13857109526572012,9.984369578019572e-6,1.5056327351493116e-7];if(z<0.5)return Math.log(Math.PI)-Math.log(Math.sin(Math.PI*z))-logGamma(1-z);z-=1;let x=0.9999999999998099;for(let i=0;i<p.length;i++)x+=p[i]/(z+i+1);const t=z+7.5;return 0.5*Math.log(2*Math.PI)+(z+0.5)*Math.log(t)-t+Math.log(x);}
+  function betaFraction(a,b,x){const max=200,eps=3e-14,fpmin=1e-300;let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;if(Math.abs(d)<fpmin)d=fpmin;d=1/d;let h=d;for(let m=1;m<=max;m++){const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<fpmin)d=fpmin;c=1+aa/c;if(Math.abs(c)<fpmin)c=fpmin;d=1/d;h*=d*c;aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<fpmin)d=fpmin;c=1+aa/c;if(Math.abs(c)<fpmin)c=fpmin;d=1/d;const delta=d*c;h*=delta;if(Math.abs(delta-1)<eps)break;}return h;}
+  function regularizedBeta(x,a,b){if(x<=0)return 0;if(x>=1)return 1;const front=Math.exp(logGamma(a+b)-logGamma(a)-logGamma(b)+a*Math.log(x)+b*Math.log1p(-x));return x<(a+1)/(a+b+2)?front*betaFraction(a,b,x)/a:1-front*betaFraction(b,a,1-x)/b;}
+  function fSurvival(f,df1,df2){if(!Number.isFinite(f)||f<0||df1<=0||df2<=0)return NaN;const x=df2/(df2+df1*f);return regularizedBeta(x,df2/2,df1/2);}
+  function renderInferential(data){
+    const note=byId('infer-note'),variable=byId('agro-variable').value;
+    const eligible=data.filter(r=>r.treatment&&r.variable&&(variable==='all'||r.variable===variable)&&Number.isFinite(Number(r.value)));
+    const groups=[...new Set(eligible.map(r=>r.treatment))].sort((a,b)=>a.localeCompare(b,'es')).map(name=>{const vals=eligible.filter(r=>r.treatment===name).map(r=>Number(r.value));const mean=vals.reduce((a,b)=>a+b,0)/vals.length;const variance=vals.length>1?vals.reduce((s,v)=>s+(v-mean)**2,0)/(vals.length-1):NaN;return{name,n:vals.length,mean,sd:Math.sqrt(variance),vals};});
+    byId('infer-groups-table').innerHTML=groups.length?groups.map(g=>'<tr><td>'+escapeHTML(g.name)+'</td><td>'+number(g.n)+'</td><td>'+g.mean.toLocaleString('es-CO',{maximumFractionDigits:4})+'</td><td>'+(Number.isFinite(g.sd)?g.sd.toLocaleString('es-CO',{maximumFractionDigits:4}):'—')+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">No hay grupos válidos para esta variable.</td></tr>';
+    const valid=groups.filter(g=>g.n>=2),k=valid.length,N=valid.reduce((s,g)=>s+g.n,0);
+    byId('infer-groups').textContent=String(k);
+    if(k<2){['infer-f','infer-p','infer-df','infer-decision'].forEach(id=>byId(id).textContent='—');note.textContent='Se requieren al menos dos tratamientos con dos o más observaciones cada uno. No se ejecutó ANOVA.';return;}
+    const grand=valid.reduce((s,g)=>s+g.vals.reduce((a,b)=>a+b,0),0)/N;
+    const ssBetween=valid.reduce((s,g)=>s+g.n*(g.mean-grand)**2,0),ssWithin=valid.reduce((s,g)=>s+g.vals.reduce((a,v)=>a+(v-g.mean)**2,0),0);
+    const df1=k-1,df2=N-k,msBetween=ssBetween/df1,msWithin=ssWithin/df2;
+    if(msWithin===0){byId('infer-f').textContent=ssBetween===0?'0':'∞';byId('infer-p').textContent=ssBetween===0?'1':'0';byId('infer-df').textContent=df1+' / '+df2;byId('infer-decision').textContent=ssBetween===0?'Sin variación':'Diferencia';note.textContent='La variación dentro de los grupos es cero; el estadístico F tiene un caso límite. Interpreta este resultado con cautela y revisa los datos.';return;}
+    const F=msBetween/msWithin,p=fSurvival(F,df1,df2),alpha=Number(byId('infer-alpha').value);
+    byId('infer-f').textContent=F.toLocaleString('es-CO',{maximumFractionDigits:4});byId('infer-p').textContent=p.toLocaleString('es-CO',{maximumFractionDigits:6});byId('infer-df').textContent=df1+' / '+df2;byId('infer-decision').textContent=p<alpha?'Rechazar H₀':'No rechazar H₀';
+    note.textContent='ANOVA de un factor · N = '+N+' · α = '+alpha+'. '+(p<alpha?'Hay evidencia de que al menos una media difiere.':'No se encontró evidencia suficiente de diferencias entre medias.')+' ANOVA no identifica qué pares difieren; para eso se requiere una prueba post hoc. Verifica independencia, normalidad aproximada de residuos y homogeneidad de varianzas. La significancia no demuestra causalidad.';
+  }
+
   function parseCSV(source) {
     // Importador flexible: acepta CSV con coma, punto y coma, tabulador o barra vertical.
     source=String(source||'').replace(/^\uFEFF/,'').replace(/\u0000/g,'');
@@ -262,12 +290,13 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
     byId('kpi-categories').textContent=number(new Set(filtered.map(r=>r.category)).size);
     byId('kpi-records-note').textContent=(days?'Últimos '+days+' días':'Todo el historial')+' · '+(records.some(r=>r.status==='Completado'&&r.description==='Registro importado')?'datos importados':'datos de muestra');
     byId('kpi-value-note').textContent='Acumulado ficticio del período';
-    drawLine(filtered);renderDonut(filtered);renderTable(filtered);updateStatistics(filtered);renderAgro(filtered);
+    drawLine(filtered);renderDonut(filtered);renderTable(filtered);updateStatistics(filtered);renderAgro(filtered);renderInferential(filtered);
   }
   document.querySelectorAll('[data-range]').forEach(btn=>btn.addEventListener('click',()=>{days=btn.dataset.range==='all'?0:Number(btn.dataset.range);document.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));render();}));
   byId('category-filter').addEventListener('change',e=>{category=e.target.value;render();});
   byId('table-search').addEventListener('input',e=>{search=e.target.value.trim().toLowerCase();renderTable(filtered);});
-  byId('agro-variable').addEventListener('change',()=>renderAgro(filtered));
+  byId('agro-variable').addEventListener('change',()=>{renderAgro(filtered);renderInferential(filtered);});
+  byId('infer-alpha').addEventListener('change',()=>renderInferential(filtered));
 
   byId('template-csv').addEventListener('click',()=>{
     const sample='Fecha,Categoria,Descripcion,Valor,Estado\r\n2026-11-01,Web,Desarrollo web,250000,Completado\r\n2026-11-02,Datos,Analisis estadistico,180000,Completado\r\n';
