@@ -375,8 +375,9 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
   }
   const fileInput=byId('csv-file');
   fileInput.accept='.csv,.tsv,.txt,.json,.xlsx,.xls,.pdf,.docx';
+  fileInput.multiple=true;
   const importLabel=document.querySelector('label[for="csv-file"]');
-  if(importLabel)importLabel.textContent='Importar datos';
+  if(importLabel)importLabel.textContent='Importar varios documentos';
   const attachmentInput=byId('attachment-files'),attachmentList=byId('attachment-list'),attachmentStatus=byId('attachment-status');
   const attachmentDB=new Promise((resolve,reject)=>{
     if(!window.indexedDB){reject(new Error('Este navegador no permite guardar adjuntos localmente.'));return;}
@@ -515,43 +516,58 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
     prepareSheetMatrix(matrix,activeExcelFile);
     byId('import-file-note').textContent=activeExcelFile.name+' · Hoja: '+name;
   }
+  async function readDocumentMatrix(file){
+    const ext=file.name.split('.').pop().toLowerCase();
+    if(['xlsx','xls'].includes(ext)){
+      if(!window.XLSX)throw new Error('No se pudo cargar el lector Excel.');
+      const workbook=window.XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+      const first=workbook.SheetNames&&workbook.SheetNames[0];
+      if(!first)throw new Error('El libro no contiene hojas.');
+      return window.XLSX.utils.sheet_to_json(workbook.Sheets[first],{header:1,defval:'',raw:false});
+    }
+    if(['csv','tsv','txt'].includes(ext))return parseCSV(await file.text());
+    if(ext==='json')return parseJSONMatrix(await file.text());
+    if(ext==='pdf')return parsePDFMatrix(file);
+    if(ext==='docx')return parseWordMatrix(file);
+    if(ext==='doc')throw new Error('Convierte el archivo .doc a .docx para analizarlo.');
+    throw new Error('Formato no compatible para extracción de tablas.');
+  }
   if(fileInput)fileInput.addEventListener('change',async()=>{
-    const file=fileInput.files&&fileInput.files[0];if(!file)return;
-    if(file.size>20*1024*1024){alert('El archivo supera 20 MB. Prueba con una copia más pequeña.');fileInput.value='';return;}
+    const files=Array.from(fileInput.files||[]);if(!files.length)return;
+    const maxFiles=15,maxEach=20*1024*1024,maxTotal=100*1024*1024;
+    if(files.length>maxFiles){alert('Puedes comparar hasta 15 documentos por proceso.');fileInput.value='';return;}
+    const total=files.reduce((sum,file)=>sum+file.size,0);
+    if(files.some(file=>file.size>maxEach)||total>maxTotal){alert('Cada documento debe pesar hasta 20 MB y el conjunto no debe superar 100 MB.');fileInput.value='';return;}
+    const button=byId('import-confirm');button.disabled=true;
     try{
-      const ext=file.name.split('.').pop().toLowerCase();
-      if(ext==='xlsx'||ext==='xls'){
-        if(!window.XLSX)throw new Error('No se pudo cargar el lector Excel. Revisa tu conexión e inténtalo de nuevo.');
-        activeWorkbook=window.XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
-        activeExcelFile=file;
-        const names=activeWorkbook.SheetNames||[];
-        if(!names.length)throw new Error('El libro de Excel no contiene hojas.');
-        const picker=byId('excel-sheet-picker');
-        picker.innerHTML=names.map(name=>'<option value="'+escapeHTML(name)+'">'+escapeHTML(name)+'</option>').join('');
-        byId('excel-sheet-wrap').hidden=names.length<2;
-        picker.value=names[0];
-        showExcelSheet(names[0]);
-      }else if(ext==='csv'||ext==='tsv'||ext==='txt'){
-        activeWorkbook=null;activeExcelFile=null;byId('excel-sheet-wrap').hidden=true;
-        prepareSheetMatrix(parseCSV(await file.text()),file);
-      }else if(ext==='json'){
-        activeWorkbook=null;activeExcelFile=null;byId('excel-sheet-wrap').hidden=true;
-        prepareSheetMatrix(parseJSONMatrix(await file.text()),file);
-      }else if(ext==='pdf'){
-        activeWorkbook=null;activeExcelFile=null;byId('excel-sheet-wrap').hidden=true;
-        prepareSheetMatrix(await parsePDFMatrix(file),file);
-        byId('import-preview-note').textContent='Texto y columnas aproximadas extraídos del PDF. Revisa la vista previa y corrige el mapeo antes de analizar.';
-      }else if(ext==='docx'){
-        activeWorkbook=null;activeExcelFile=null;byId('excel-sheet-wrap').hidden=true;
-        prepareSheetMatrix(await parseWordMatrix(file),file);
-        byId('import-preview-note').textContent='Contenido extraído del documento Word. Revisa la vista previa y elige una columna numérica para analizar.';
-      }else if(ext==='doc'){
-        throw new Error('El formato Word antiguo (.doc) no se puede analizar. Adjunta el archivo o guárdalo como .docx.');
-      }else{
-        throw new Error('Este formato no se puede analizar como tabla. Puedes guardarlo en Archivos adjuntos.');
+      activeWorkbook=null;activeExcelFile=null;byId('excel-sheet-wrap').hidden=true;
+      const documents=[];
+      for(const file of files){
+        const matrix=await readDocumentMatrix(file);
+        if(!matrix||matrix.length<2)throw new Error(file.name+': no contiene encabezados y filas de datos.');
+        const headers=matrix[0].map((value,index)=>String(value||'Columna '+(index+1)).trim());
+        const rows=matrix.slice(1).filter(row=>row.some(value=>String(value??'').trim()!==''));
+        if(!rows.length)throw new Error(file.name+': no contiene registros.');
+        documents.push({name:file.name,headers,rows});
       }
-    }catch(err){activeWorkbook=null;activeExcelFile=null;byId('excel-sheet-wrap').hidden=true;alert('No pude leer '+file.name+': '+err.message+' Puedes adjuntarlo sin analizar desde Archivos adjuntos.');}
-    fileInput.value='';
+      const canonical=new Map();
+      documents.forEach(doc=>doc.headers.forEach(header=>{const key=normalizeHeader(header);if(key&&!canonical.has(key))canonical.set(key,header);}));
+      const mergedHeaders=['Archivo de origen',...canonical.values()];
+      const mergedRows=[];
+      documents.forEach(doc=>{
+        const indexes=doc.headers.map(header=>canonical.has(normalizeHeader(header))?[...canonical.keys()].indexOf(normalizeHeader(header)):-1);
+        doc.rows.forEach(row=>{
+          const normalized=Array(canonical.size).fill('');
+          row.forEach((value,index)=>{const target=indexes[index];if(target>=0&&normalized[target]==='')normalized[target]=value;});
+          mergedRows.push([doc.name,...normalized]);
+        });
+      });
+      const mergedFile={name:files.length+' documentos consolidados'};
+      prepareSheetMatrix([mergedHeaders,...mergedRows],mergedFile);
+      byId('import-file-note').textContent=files.length+' documentos · '+mergedRows.length+' filas combinadas. Se añadió el origen de cada registro.';
+      byId('import-preview-note').textContent='Las columnas con nombres equivalentes se consolidaron. Revisa los campos y selecciona la variable numérica antes de continuar.';
+    }catch(err){activeWorkbook=null;activeExcelFile=null;byId('excel-sheet-wrap').hidden=true;alert('No fue posible consolidar los documentos: '+err.message);}
+    finally{button.disabled=false;fileInput.value='';}
   });
   byId('excel-sheet-picker').addEventListener('change',()=>{
     try{showExcelSheet(byId('excel-sheet-picker').value);}catch(err){alert(err.message);}
