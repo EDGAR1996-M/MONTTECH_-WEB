@@ -25,7 +25,14 @@ const pool = new Pool({
   connectionString: databaseUrl,
   ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: true } : undefined,
   max: 10,
-  idleTimeoutMillis: 30000
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  maxUses: 7500
+});
+
+// Evita que un error de conexión en un cliente inactivo quede sin registrar.
+pool.on('error', error => {
+  console.error('Unexpected PostgreSQL pool error:', error.message);
 });
 
 app.set('trust proxy', 1);
@@ -66,6 +73,13 @@ app.use((req, res, next) => {
     res.vary('Origin');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// Las respuestas de API pueden contener datos privados y no deben quedar en caché.
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
   next();
 });
 
@@ -284,7 +298,8 @@ async function initializeDatabase() {
 
 app.get('/api/health', asyncRoute(async (req, res) => {
   await pool.query('SELECT 1');
-  res.json({ status: 'ok' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ status: 'ok', service: 'monttech-api', database: 'connected', timestamp: new Date().toISOString() });
 }));
 
 app.get('/api/csrf', (req, res) => {
@@ -592,10 +607,31 @@ app.use((error, req, res, next) => {
 
 async function start() {
   await initializeDatabase();
-  app.listen(port, '0.0.0.0', () => console.log(`MONTTECH server listening on port ${port}.`));
+  const server = app.listen(port, '0.0.0.0', () => console.log(`MONTTECH server listening on port ${port}.`));
+
+  let shuttingDown = false;
+  const shutdown = signal => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}; closing MONTTECH gracefully.`);
+    server.close(async error => {
+      if (error) console.error('HTTP server shutdown error:', error.message);
+      try {
+        await pool.end();
+        process.exit(error ? 1 : 0);
+      } catch (poolError) {
+        console.error('PostgreSQL pool shutdown error:', poolError.message);
+        process.exit(1);
+      }
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-start().catch(error => {
+start().catch(async error => {
   console.error('Server startup failed:', error);
+  try { await pool.end(); } catch (_) {}
   process.exitCode = 1;
 });
