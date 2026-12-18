@@ -367,7 +367,7 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
     byId('import-file-note').textContent=file.name+' · '+rowCount+(rowCount===1?' fila detectada.':' filas detectadas.')+' Revisa las columnas antes de importar.';
     fillMap('map-value',h,ix.value);fillMap('map-date',h,ix.date);fillMap('map-category',h,ix.category);fillMap('map-description',h,ix.description);
     const optionalMaps=[['crop',['cultivo','crop']],['variety',['variedad','variety']],['treatment',['tratamiento','treatment','sustrato','substrate']],['variable',['variable','measurement','medicion']],['unit',['unidad','unit']],['replicate',['repeticion','replicate','replica']]];
-    optionalMaps.forEach(([key,terms])=>{const selected=h.findIndex(header=>terms.some(term=>normalizeHeader(header).includes(term)));fillMap('map-'+key,h,selected);});
+    optionalMaps.forEach(([key,terms])=>{let selected=h.findIndex(header=>terms.some(term=>normalizeHeader(header).includes(term)));if(selected<0&&key==='treatment')selected=pendingImport.classifications?.findIndex(item=>item.type==='categórica')??-1;if(selected<0&&key==='variable')selected=pendingImport.classifications?.findIndex(item=>item.type==='texto')??-1;fillMap('map-'+key,h,selected);});
     byId('import-preview-head').innerHTML=h.map(x=>'<th>'+escapeHTML(x)+'</th>').join('');
     byId('import-preview-body').innerHTML=pendingImport.rows.slice(0,5).map(row=>'<tr>'+h.map((_,i)=>'<td>'+escapeHTML(row[i]||'')+'</td>').join('')+'</tr>').join('');
     byId('import-preview-note').textContent='Vista previa de las primeras '+Math.min(5,pendingImport.rows.length)+' filas. Puedes cambiar la columna de valores si DataLab no la detectó bien.';
