@@ -10,30 +10,12 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const session = require('express-session');
 const helmet = require('helmet');
-const { Pool } = require('pg');
+const pool = require('./config/database');
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
 const production = process.env.NODE_ENV === 'production';
 const sessionSecret = process.env.SESSION_SECRET || '';
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) throw new Error('DATABASE_URL must be configured.');
-if (sessionSecret.length < 32) throw new Error('SESSION_SECRET must contain at least 32 characters.');
-
-const pool = new Pool({
-  connectionString: databaseUrl,
-  ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: true } : undefined,
-  max: 10,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000,
-  maxUses: 7500
-});
-
-// Evita que un error de conexión en un cliente inactivo quede sin registrar.
-pool.on('error', error => {
-  console.error('Unexpected PostgreSQL pool error:', error.message);
-});
 
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
