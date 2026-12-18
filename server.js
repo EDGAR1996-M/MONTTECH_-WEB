@@ -474,6 +474,14 @@ app.use((req, res, next) => {
   if (privateFiles.has(req.path) || req.path.startsWith('/node_modules/')) return res.sendStatus(404);
   next();
 });
+// Bloquea archivos internos antes de montar express.static.
+ // El orden importa: Express ejecuta los middlewares secuencialmente.
+app.use((req, res, next) => {
+  const privateFiles = new Set(['/server.js', '/package.json', '/package-lock.json', '/README.md', '/.env.example', '/.gitignore']);
+  if (privateFiles.has(req.path) || req.path.startsWith('/node_modules/')) return res.sendStatus(404);
+  next();
+});
+
 app.use(express.static(__dirname, { dotfiles: 'deny', index: 'index.html', maxAge: production ? '1h' : 0 }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta de API no encontrada.' }));
 
