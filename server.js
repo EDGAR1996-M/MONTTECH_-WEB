@@ -599,6 +599,18 @@ app.post('/api/datalab/templates', requireAdmin, requireCsrf, asyncRoute(async (
   res.status(201).json({ template: result.rows[0] });
 }));
 
+app.put('/api/datalab/templates/:id', requireAdmin, requireCsrf, asyncRoute(async (req, res) => {
+  const template = validateDataLabTemplate(req.body);
+  const result = await pool.query(
+    `UPDATE datalab_templates SET name=$3, description=$4, schema=$5::jsonb, updated_at=now()
+     WHERE id=$1 AND admin_id=$2
+     RETURNING id, name, description, schema, created_at AS "createdAt", updated_at AS "updatedAt"`,
+    [validId(req.params.id), req.admin.id, template.name, template.description, JSON.stringify(template.schema)]
+  );
+  if (!result.rowCount) throw new HttpError(404, 'No se encontró la plantilla.');
+  res.json({ template: result.rows[0] });
+}));
+
 app.delete('/api/datalab/templates/:id', requireAdmin, requireCsrf, asyncRoute(async (req, res) => {
   const result = await pool.query('DELETE FROM datalab_templates WHERE id=$1 AND admin_id=$2', [validId(req.params.id), req.admin.id]);
   if (!result.rowCount) throw new HttpError(404, 'No se encontró la plantilla.');
