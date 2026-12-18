@@ -48,7 +48,7 @@ app.use(helmet({
   },
   crossOriginEmbedderPolicy: false
 }));
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '8mb' }));
 app.use((req, res, next) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
   next();
@@ -227,6 +227,17 @@ async function initializeDatabase() {
     );
     CREATE INDEX IF NOT EXISTS requests_created_at_idx ON requests (created_at DESC);
     CREATE INDEX IF NOT EXISTS projects_updated_at_idx ON projects (updated_at DESC);
+    CREATE TABLE IF NOT EXISTS datalab_projects (
+      id UUID PRIMARY KEY,
+      admin_id UUID NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      records JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      CHECK (jsonb_typeof(records) = 'array')
+    );
+    CREATE INDEX IF NOT EXISTS datalab_projects_owner_updated_idx
+      ON datalab_projects (admin_id, updated_at DESC);
   `);
 
   const configuredEmail = process.env.ADMIN_EMAIL ? process.env.ADMIN_EMAIL.trim().toLowerCase() : '';
@@ -440,6 +451,75 @@ app.patch('/api/admin/requests/:id', requireAdmin, requireCsrf, asyncRoute(async
   res.json({ request: result.rows[0] });
 }));
 
+function validateDataLabProject(body) {
+  const name = textField(body.name, 'Nombre del proyecto', 100, { required: true, minLength: 2 });
+  if (!Array.isArray(body.records) || body.records.length < 1 || body.records.length > 10000) {
+    throw new HttpError(400, 'El proyecto debe contener entre 1 y 10.000 registros.');
+  }
+  const records = body.records.map((record, index) => {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) {
+      throw new HttpError(400, `El registro ${index + 1} no tiene un formato válido.`);
+    }
+    const value = Number(record.value);
+    if (!Number.isFinite(value)) throw new HttpError(400, `El valor del registro ${index + 1} no es numérico.`);
+    const date = textField(record.date, 'Fecha', 40, { required: true });
+    if (!Number.isFinite(Date.parse(date))) throw new HttpError(400, `La fecha del registro ${index + 1} no es válida.`);
+    return {
+      date: new Date(date).toISOString(),
+      category: textField(record.category, 'Categoría', 120) || 'Sin categoría',
+      description: textField(record.description, 'Descripción', 500) || 'Sin descripción',
+      value,
+      status: textField(record.status, 'Estado', 60) || 'Importado'
+    };
+  });
+  const bytes = Buffer.byteLength(JSON.stringify(records), 'utf8');
+  if (bytes > 5 * 1024 * 1024) throw new HttpError(413, 'El proyecto supera el límite de 5 MB. Divide el conjunto en proyectos más pequeños.');
+  return { name, records };
+}
+
+app.get('/api/datalab/projects', requireAdmin, asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    `SELECT id, name, jsonb_array_length(records)::int AS "recordCount",
+      created_at AS "createdAt", updated_at AS "updatedAt"
+     FROM datalab_projects
+     WHERE admin_id = $1
+     ORDER BY updated_at DESC LIMIT 100`,
+    [req.admin.id]
+  );
+  res.json({ projects: result.rows });
+}));
+
+app.post('/api/datalab/projects', requireAdmin, requireCsrf, asyncRoute(async (req, res) => {
+  const project = validateDataLabProject(req.body);
+  const result = await pool.query(
+    `INSERT INTO datalab_projects (id, admin_id, name, records)
+     VALUES ($1, $2, $3, $4::jsonb)
+     RETURNING id, name, jsonb_array_length(records)::int AS "recordCount",
+       created_at AS "createdAt", updated_at AS "updatedAt"`,
+    [crypto.randomUUID(), req.admin.id, project.name, JSON.stringify(project.records)]
+  );
+  res.status(201).json({ project: result.rows[0] });
+}));
+
+app.get('/api/datalab/projects/:id', requireAdmin, asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    `SELECT id, name, records, created_at AS "createdAt", updated_at AS "updatedAt"
+     FROM datalab_projects WHERE id = $1 AND admin_id = $2`,
+    [validId(req.params.id), req.admin.id]
+  );
+  if (!result.rowCount) throw new HttpError(404, 'No se encontró el proyecto guardado.');
+  res.json({ project: result.rows[0] });
+}));
+
+app.delete('/api/datalab/projects/:id', requireAdmin, requireCsrf, asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    'DELETE FROM datalab_projects WHERE id = $1 AND admin_id = $2',
+    [validId(req.params.id), req.admin.id]
+  );
+  if (!result.rowCount) throw new HttpError(404, 'No se encontró el proyecto guardado.');
+  res.status(204).end();
+}));
+
 function csvCell(value) {
   let text = String(value ?? '');
   if (/^[\t\r\n ]*[=+\-@]/.test(text)) text = "'" + text;
@@ -469,13 +549,7 @@ app.get('/api/admin/reports.csv', requireAdmin, asyncRoute(async (req, res) => {
 }));
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
-app.use((req, res, next) => {
-  const privateFiles = new Set(['/server.js', '/package.json', '/package-lock.json', '/README.md', '/.env.example', '/.gitignore']);
-  if (privateFiles.has(req.path) || req.path.startsWith('/node_modules/')) return res.sendStatus(404);
-  next();
-});
-// Bloquea archivos internos antes de montar express.static.
- // El orden importa: Express ejecuta los middlewares secuencialmente.
+// Bloquea archivos internos antes de publicar los recursos estáticos.
 app.use((req, res, next) => {
   const privateFiles = new Set(['/server.js', '/package.json', '/package-lock.json', '/README.md', '/.env.example', '/.gitignore']);
   if (privateFiles.has(req.path) || req.path.startsWith('/node_modules/')) return res.sendStatus(404);
