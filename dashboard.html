@@ -478,6 +478,18 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
     }catch(error){alert('No pude gestionar el adjunto: '+error.message);}
   });
   let activeWorkbook=null,activeExcelFile=null;
+  function classifyColumn(header,values){
+    const name=normalizeHeader(header),clean=values.map(v=>String(v??'').trim()).filter(Boolean);
+    if(!clean.length)return {type:'vacía',confidence:0};
+    const numeric=clean.filter(v=>Number.isFinite(looseNumber(v))).length/clean.length;
+    const dateRatio=clean.filter(v=>/^(\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d{4}-\d{2}-\d{2})$/.test(v)||(!Number.isFinite(looseNumber(v))&&Number.isFinite(Date.parse(v)))).length/clean.length;
+    const unique=new Set(clean.map(v=>v.toLowerCase())).size,uniqueRatio=unique/clean.length;
+    if(aliases.date.some(a=>name.includes(a))||dateRatio>=.75)return {type:'fecha',confidence:Math.round(Math.max(dateRatio,.8)*100)};
+    if(aliases.value.some(a=>name.includes(a))||numeric>=.8)return {type:'numérica',confidence:Math.round(Math.max(numeric,.8)*100)};
+    if(aliases.category.some(a=>name.includes(a))||uniqueRatio<=.35)return {type:'categórica',confidence:Math.round(Math.max(1-uniqueRatio,.65)*100)};
+    if(uniqueRatio>=.9&&clean.length>=5)return {type:'posible identificador',confidence:Math.round(uniqueRatio*100)};
+    return {type:'texto',confidence:75};
+  }
   function prepareSheetMatrix(matrix,file){
     if(!matrix||matrix.length<2)throw new Error('La hoja seleccionada no contiene encabezados y filas de datos.');
     const headers=matrix[0].map((h,i)=>String(h||'Columna '+(i+1)));
@@ -486,11 +498,22 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
     const rows=allRows.filter(row=>row.some(v=>String(v??'').trim()!=='')).map(row=>headers.map((_,i)=>String(row[i]??'').trim()));
     if(!rows.length)throw new Error('La hoja tiene encabezados, pero no contiene registros.');
     const norm=headers.map(normalizeHeader),detect=kind=>headers.findIndex((_,i)=>aliases[kind].some(a=>norm[i].includes(a)));
-    let value=detect('value');if(value<0)value=headers.findIndex((_,i)=>rows.filter(row=>Number.isFinite(looseNumber(row[i]))).length>=Math.max(1,Math.ceil(rows.length*.5)));
-    pendingImport={headers,rows,blankRows,fileName:file.name,indexes:{value,date:detect('date'),category:detect('category'),description:detect('description')}};
+    const classifications=headers.map((header,index)=>({header,...classifyColumn(header,rows.map(row=>row[index]))}));
+    const bestNumeric=classifications.map((item,index)=>({ ...item,index,score:rows.filter(row=>String(row[index]??'').trim()!==''&&Number.isFinite(looseNumber(row[index]))).length/Math.max(1,rows.filter(row=>String(row[index]??'').trim()!=='').length)})).filter(item=>item.type==='numérica').sort((a,b)=>b.score-a.score)[0];
+    let value=detect('value');if(value<0&&bestNumeric)value=bestNumeric.index;
+    let date=detect('date');if(date<0)date=classifications.findIndex(item=>item.type==='fecha');
+    let category=detect('category');if(category<0)category=classifications.findIndex(item=>item.type==='categórica');
+    let description=detect('description');if(description<0)description=classifications.findIndex(item=>item.type==='texto');
+    pendingImport={headers,rows,blankRows,fileName:file.name,indexes:{value,date,category,description},classifications};
     showPreview(file);
-    if(value<0)byId('import-preview-note').textContent='No detecté automáticamente los números. Selecciona manualmente la columna de valores.';
-    else byId('map-value').value=String(value);
+    const typeSummary=classifications.map(item=>item.header+': '+item.type+' ('+item.confidence+'%)').join(' · ');
+    const treatmentIndex=headers.findIndex((header)=>['tratamiento','treatment','sustrato','substrate','grupo','group'].some(term=>normalizeHeader(header).includes(term)));
+    const variableIndex=headers.findIndex((header)=>['variable','medicion','measurement','indicador'].some(term=>normalizeHeader(header).includes(term)));
+    const recommendations=[];
+    if(value>=0)recommendations.push('estadística descriptiva para '+headers[value]);
+    if(treatmentIndex>=0&&value>=0)recommendations.push('comparación de grupos por '+headers[treatmentIndex]);
+    if(variableIndex>=0)recommendations.push('análisis separado por variable ('+headers[variableIndex]+')');
+    byId('import-preview-note').textContent='Detección automática: '+typeSummary+'. Recomendaciones: '+(recommendations.join('; ')||'revisa manualmente las columnas antes de importar.')+'. Confirma el mapeo; la detección es orientativa.';
   }
   function parseJSONMatrix(source){
     let parsed;
