@@ -42,7 +42,7 @@ body[data-theme="aurora"]{--cyan:#69f0c4;--blue:#4ba9ff;--accent:#a3f7cf}
 .stats-grid article{padding:14px;border:1px solid var(--line);border-radius:11px;background:rgba(0,130,210,.07)}
 .stats-grid span{display:block;color:var(--muted);font-size:10px}
 .stats-grid strong{display:block;margin-top:9px;color:var(--cyan);font-size:clamp(14px,2vw,20px);overflow-wrap:anywhere}
-#stats-note{margin-top:13px}
+#template-manager[hidden]{display:none!important}.template-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.template-card{padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(0,130,210,.07)}.template-card h3{margin:0 0 6px;font-size:13px}.template-card p{min-height:30px;color:var(--muted);font-size:10px;line-height:1.5}.template-card .filters{margin-top:10px}.template-card button{flex:1}@media(max-width:560px){.template-card .filters{display:grid;grid-template-columns:1fr 1fr}}#stats-note{margin-top:13px}
 @media(max-width:850px){.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.top-actions{flex-wrap:wrap;justify-content:flex-end}.stats-grid{gap:8px}.stats-grid article{padding:11px}}
 .attachment-list{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}
@@ -100,7 +100,7 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
 <article class="panel"><div class="panel-head"><div><h2>Distribución por categoría</h2><p class="panel-sub">Participación dentro de la selección</p></div></div><div class="donut-area"><div class="donut" id="donut-chart" role="img" aria-label="Gráfico circular de categorías"><div class="donut-center"><strong id="donut-total">0</strong><small>registros</small></div></div><div class="legend-list" id="category-legend"></div></div></article>
 </section>
 <section class="panel" id="import-workbench" hidden style="margin-bottom:16px"><div class="panel-head"><div><div class="eyebrow">IMPORTACIÓN INTELIGENTE</div><h2>Revisa y organiza tu archivo</h2><p class="panel-sub" id="import-file-note">Selecciona qué columna corresponde a cada dato. No necesitas cambiar tu Excel.</p></div></div><label class="panel-sub" id="excel-sheet-wrap" hidden>Hoja de Excel<select class="select" id="excel-sheet-picker" style="display:block;width:100%;margin-top:7px"></select></label><div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"><label class="panel-sub">Columna de valores *<select class="select" id="map-value" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Fecha (opcional)<select class="select" id="map-date" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Categoría / grupo<select class="select" id="map-category" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Descripción<select class="select" id="map-description" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Cultivo<select class="select" id="map-crop" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Variedad<select class="select" id="map-variety" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Tratamiento / sustrato<select class="select" id="map-treatment" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Variable medida<select class="select" id="map-variable" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Unidad<select class="select" id="map-unit" style="display:block;width:100%;margin-top:7px"></select></label><label class="panel-sub">Repetición<select class="select" id="map-replicate" style="display:block;width:100%;margin-top:7px"></select></label></div><p class="panel-sub" id="import-preview-note" aria-live="polite" style="margin:14px 0 8px"></p><div class="table-scroll"><table><thead><tr id="import-preview-head"></tr></thead><tbody id="import-preview-body"></tbody></table></div><div class="filters" style="margin-top:14px"><button class="export" id="import-confirm" type="button">Usar estos datos</button><button class="filter-btn" id="import-cancel" type="button">Cancelar</button></div></section><section class="panel" id="repair-workbench" hidden style="margin-bottom:16px"><div class="panel-head"><div><div class="eyebrow">LIMPIEZA SEGURA</div><h2>Revisemos los datos</h2><p class="panel-sub" id="repair-summary">DataLab encontró detalles que puedes corregir.</p></div></div><div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr))"><article><span>Filas vacías</span><strong id="repair-blanks">0</strong></article><article><span>Duplicados</span><strong id="repair-duplicates">0</strong></article><article><span>Encabezados repetidos</span><strong id="repair-headers">0</strong></article><article><span>Valores faltantes</span><strong id="repair-missing">0</strong></article><article><span>Fechas reconocidas</span><strong id="repair-dates">0</strong></article></div><p class="panel-sub">Selecciona las correcciones. El archivo original nunca se modifica.</p><div class="filters" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px"><label><input type="checkbox" id="repair-trim" checked> Quitar espacios sobrantes</label><label><input type="checkbox" id="repair-duplicates-toggle" checked> Eliminar duplicados</label><label><input type="checkbox" id="repair-header-toggle" checked> Quitar encabezados repetidos</label><label><input type="checkbox" id="repair-missing-toggle" checked> Excluir valores faltantes</label></div><p class="panel-sub" id="repair-preview-note" aria-live="polite"></p><div class="filters" style="margin-top:12px"><button class="export" id="repair-apply" type="button">Aplicar limpieza y analizar</button><button class="filter-btn" id="repair-keep" type="button">Continuar sin limpiar</button><button class="filter-btn" id="repair-back" type="button">Volver</button></div></section><section class="panel table-panel"><div class="panel-head"><div><h2>Registros recientes</h2><p class="panel-sub">Importa, analiza y organiza tus datos; los proyectos se pueden guardar en la nube.</p></div><div class="table-tools"><div class="tool-group" role="group" aria-label="Buscar y cargar datos"><span class="tool-group-title">Datos</span><input class="search" id="table-search" type="search" placeholder="Buscar categoría o fecha..." aria-label="Buscar en registros"><label class="import-label" for="csv-file">Cargar CSV / Excel</label><input id="csv-file" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></div><div class="tool-group" role="group" aria-label="Descargar plantillas"><span class="tool-group-title">Plantillas</span><button class="export" id="template-csv" type="button">Plantilla general ↓</button><button class="export" id="template-agro" type="button">Plantilla AgroData ↓</button></div><div class="tool-group" role="group" aria-label="Exportar información"><span class="tool-group-title">Exportar</span><button class="export" id="export-csv" type="button">Exportar CSV ↓</button><button class="export" id="export-xlsx" type="button">Excel organizado ↓</button><button class="export" id="export-doc" type="button">Informe Word ↓</button><button class="export" id="export-pdf" type="button">Informe PDF ↗</button></div><div class="tool-group" role="group" aria-label="Proyectos guardados"><span class="tool-group-title">Proyecto</span><button class="export" id="save-project" type="button">Guardar proyecto</button><button class="export" id="load-project" type="button">Recuperar proyecto</button><button class="export" id="save-template" type="button">Guardar plantilla</button><button class="export" id="load-template" type="button">Mis plantillas</button></div></div></div><div class="table-scroll"><table><thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Valor</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="data-table"></tbody></table></div><p class="panel-sub" id="table-count" aria-live="polite"></p></section>
-<section class="panel attachment-panel" aria-labelledby="attachments-title"><div class="panel-head"><div><h2 id="attachments-title">Archivos adjuntos</h2><p class="panel-sub">Los adjuntos se conservan localmente en este navegador. El conjunto de datos del proyecto se guarda de forma privada en la nube.</p></div><label class="import-label" for="attachment-files">Agregar archivos</label><input id="attachment-files" type="file" multiple hidden></div><p class="panel-sub" id="attachment-status" role="status" aria-live="polite">Aún no hay archivos adjuntos.</p><ul class="attachment-list" id="attachment-list"></ul></section>
+<section class="panel" id="template-manager" hidden style="margin-bottom:16px" aria-labelledby="template-manager-title"><div class="panel-head"><div><div class="eyebrow">CENTRO DE CONFIGURACIÓN</div><h2 id="template-manager-title">Administrador de plantillas</h2><p class="panel-sub">Crea, edita, duplica, aplica y elimina tus configuraciones guardadas en la nube.</p></div><button class="filter-btn" id="template-manager-close" type="button">Cerrar</button></div><div class="filters" style="margin-bottom:12px"><button class="export" id="template-create" type="button">Crear plantilla</button><button class="export" id="template-refresh" type="button">Actualizar lista</button></div><div id="template-manager-list" class="template-grid"><p class="empty">Carga tus plantillas para comenzar.</p></div><p class="panel-sub" id="template-manager-status" role="status" aria-live="polite"></p></section><section class="panel attachment-panel" aria-labelledby="attachments-title"><div class="panel-head"><div><h2 id="attachments-title">Archivos adjuntos</h2><p class="panel-sub">Los adjuntos se conservan localmente en este navegador. El conjunto de datos del proyecto se guarda de forma privada en la nube.</p></div><label class="import-label" for="attachment-files">Agregar archivos</label><input id="attachment-files" type="file" multiple hidden></div><p class="panel-sub" id="attachment-status" role="status" aria-live="polite">Aún no hay archivos adjuntos.</p><ul class="attachment-list" id="attachment-list"></ul></section>
 <section class="panel stats-panel"><div class="panel-head"><div><h2>Resumen estadístico</h2><p class="panel-sub">Calculado sobre los valores numéricos del conjunto filtrado</p></div></div><div class="stats-grid"><article><span>Media</span><strong id="stat-mean">—</strong></article><article><span>Mediana</span><strong id="stat-median">—</strong></article><article><span>Desviación estándar</span><strong id="stat-sd">—</strong></article><article><span>Varianza muestral</span><strong id="stat-variance">—</strong></article><article><span>Coeficiente de variación</span><strong id="stat-cv">—</strong></article></div><p class="panel-sub" id="stats-note">Estadísticos calculados con los datos visibles del período.</p></section>
 <section class="panel agro-panel" aria-labelledby="agro-title">
 <div class="panel-head"><div><div class="eyebrow">MONTTECH · AGRODATA</div><h2 id="agro-title">Comparación de tratamientos agrícolas</h2><p class="panel-sub">Compara mediciones reales agrupadas por variable y tratamiento.</p></div><select class="select" id="agro-variable" aria-label="Seleccionar variable agrícola"><option value="all">Todas las variables</option></select></div>
@@ -706,35 +706,71 @@ header.page-head{flex-direction:column;align-items:center;text-align:center;padd
   });
 
 
+
+  const templateManager=byId('template-manager'),templateList=byId('template-manager-list');
+  let managedTemplates=[];
+  function templateSchemaFromUI(){return {fields:['value','date','category','description','crop','variety','treatment','variable','unit','replicate'],mapping:Object.fromEntries(['value','date','category','description','crop','variety','treatment','variable','unit','replicate'].map(key=>[key,byId('map-'+key)?.value??''])),analysis:{agroVariable:byId('agro-variable').value,alpha:byId('infer-alpha').value},version:1};}
+  function renderTemplateManager(){
+    if(!managedTemplates.length){templateList.innerHTML='<p class="empty">No tienes plantillas guardadas. Crea la primera para empezar.</p>';return;}
+    templateList.innerHTML=managedTemplates.map((item,index)=>'<article class="template-card"><h3>'+escapeHTML(item.name)+'</h3><p>'+escapeHTML(item.description||'Sin descripción')+'</p><p>Actualizada: '+escapeHTML(new Date(item.updatedAt).toLocaleString('es-CO'))+'</p><div class="filters"><button class="export" data-template-action="apply" data-index="'+index+'">Aplicar</button><button class="export" data-template-action="edit" data-index="'+index+'">Editar</button><button class="export" data-template-action="duplicate" data-index="'+index+'">Duplicar</button><button class="filter-btn" data-template-action="delete" data-index="'+index+'">Eliminar</button></div></article>').join('');
+  }
+  async function refreshTemplateManager(){
+    templateList.innerHTML='<p class="empty">Cargando plantillas…</p>';
+    await prepareDataLabSession();
+    const result=await dataLabApi('/api/datalab/templates');managedTemplates=result.templates||[];renderTemplateManager();
+    byId('template-manager-status').textContent=managedTemplates.length+' plantilla(s) guardada(s).';
+  }
+  async function editTemplate(item,duplicate=false){
+    const name=prompt(duplicate?'Nombre de la copia:':'Nombre de la plantilla:',duplicate?item.name+' - copia':item.name);if(name===null)return;
+    if(name.trim().length<2){alert('El nombre debe tener al menos 2 caracteres.');return;}
+    const description=prompt('Descripción de la plantilla:',item.description||'Configuración DataLab');if(description===null)return;
+    const schema=JSON.parse(JSON.stringify(item.schema||{}));
+    const payload={name:name.trim(),description:description.trim(),schema};
+    await prepareDataLabSession();
+    if(duplicate){await dataLabApi('/api/datalab/templates',{method:'POST',body:JSON.stringify(payload)});}
+    else{await dataLabApi('/api/datalab/templates/'+encodeURIComponent(item.id),{method:'PUT',body:JSON.stringify(payload)});}
+    await refreshTemplateManager();
+  }
   byId('save-template').addEventListener('click',async()=>{
     const name=prompt('Nombre para la plantilla reutilizable:','Mi plantilla DataLab');if(name===null)return;
     if(name.trim().length<2){alert('Escribe un nombre de al menos 2 caracteres.');return;}
+    const description=prompt('Describe brevemente esta plantilla:','Organización y análisis de datos');if(description===null)return;
     const button=byId('save-template');button.disabled=true;
-    try{
-      await prepareDataLabSession();
-      const schema={fields:['value','date','category','description','crop','variety','treatment','variable','unit','replicate'],mapping:Object.fromEntries(['value','date','category','description','crop','variety','treatment','variable','unit','replicate'].map(key=>[key,byId('map-'+key)?.value??''])),analysis:{agroVariable:byId('agro-variable').value,alpha:byId('infer-alpha').value},version:1};
-      const result=await dataLabApi('/api/datalab/templates',{method:'POST',body:JSON.stringify({name:name.trim(),description:'Plantilla de organización y análisis DataLab',schema})});
-      byId('stats-note').textContent='Plantilla guardada en la nube: '+result.template.name;
-      alert('Plantilla guardada. Puedes reutilizarla en otros documentos.');
-    }catch(err){alert(err.message||'No fue posible guardar la plantilla.');}
-    finally{button.disabled=false;}
+    try{await prepareDataLabSession();const result=await dataLabApi('/api/datalab/templates',{method:'POST',body:JSON.stringify({name:name.trim(),description:description.trim(),schema:templateSchemaFromUI()})});byId('stats-note').textContent='Plantilla guardada: '+result.template.name;alert('Plantilla guardada correctamente.');}
+    catch(err){alert(err.message||'No fue posible guardar la plantilla.');}finally{button.disabled=false;}
   });
   byId('load-template').addEventListener('click',async()=>{
-    const button=byId('load-template');button.disabled=true;
+    templateManager.hidden=false;templateManager.scrollIntoView({behavior:'smooth',block:'start'});
+    try{await refreshTemplateManager();}catch(err){byId('template-manager-status').textContent=err.message||'No se pudieron cargar las plantillas.';}
+  });
+  byId('template-manager-close').addEventListener('click',()=>{templateManager.hidden=true;});
+  byId('template-refresh').addEventListener('click',async()=>{try{await refreshTemplateManager();}catch(err){alert(err.message);}});
+  byId('template-create').addEventListener('click',async()=>{
+    const name=prompt('Nombre de la nueva plantilla:');if(name===null)return;
+    const description=prompt('Descripción:','Plantilla personalizada');if(description===null)return;
+    try{await prepareDataLabSession();await dataLabApi('/api/datalab/templates',{method:'POST',body:JSON.stringify({name:name.trim(),description:description.trim(),schema:templateSchemaFromUI()})});await refreshTemplateManager();}
+    catch(err){alert(err.message||'No fue posible crear la plantilla.');}
+  });
+  templateList.addEventListener('click',async event=>{
+    const button=event.target.closest('button[data-template-action]');if(!button)return;
+    const item=managedTemplates[Number(button.dataset.index)];if(!item)return;
+    button.disabled=true;
     try{
-      await prepareDataLabSession();
-      const result=await dataLabApi('/api/datalab/templates');
-      if(!result.templates.length){alert('Todavía no tienes plantillas guardadas.');return;}
-      const choices=result.templates.map((item,index)=>(index+1)+'. '+item.name).join('\\n');
-      const answer=prompt('Selecciona la plantilla que deseas aplicar:\\n\\n'+choices);if(answer===null)return;
-      const index=Number(answer)-1;if(!Number.isInteger(index)||index<0||index>=result.templates.length){alert('La selección no es válida.');return;}
-      const template=result.templates[index],schema=template.schema||{};
-      Object.entries(schema.mapping||{}).forEach(([key,value])=>{const select=byId('map-'+key);if(select&&Array.from(select.options).some(option=>option.value===String(value)))select.value=String(value);});
-      if(schema.analysis){if(schema.analysis.alpha)byId('infer-alpha').value=schema.analysis.alpha;if(schema.analysis.agroVariable)byId('agro-variable').value=schema.analysis.agroVariable;}
-      render();byId('stats-note').textContent='Plantilla aplicada: '+template.name+'. Verifica el mapeo para el documento actual.';
-    }catch(err){alert(err.message||'No fue posible recuperar las plantillas.');}
+      if(button.dataset.templateAction==='apply'){
+        const schema=item.schema||{};
+        Object.entries(schema.mapping||{}).forEach(([key,value])=>{const select=byId('map-'+key);if(select&&Array.from(select.options).some(option=>option.value===String(value)))select.value=String(value);});
+        if(schema.analysis){if(schema.analysis.alpha)byId('infer-alpha').value=schema.analysis.alpha;if(schema.analysis.agroVariable)byId('agro-variable').value=schema.analysis.agroVariable;}
+        render();byId('stats-note').textContent='Plantilla aplicada: '+item.name+'. Verifica las columnas del documento actual.';templateManager.hidden=true;
+      }else if(button.dataset.templateAction==='edit'){await editTemplate(item,false);}
+      else if(button.dataset.templateAction==='duplicate'){await editTemplate(item,true);}
+      else if(button.dataset.templateAction==='delete'){
+        if(!confirm('¿Eliminar la plantilla "'+item.name+'"? Esta acción no se puede deshacer.'))return;
+        await prepareDataLabSession();await dataLabApi('/api/datalab/templates/'+encodeURIComponent(item.id),{method:'DELETE'});await refreshTemplateManager();
+      }
+    }catch(err){alert(err.message||'No se pudo completar la acción.');}
     finally{button.disabled=false;}
   });
+
 
   const themePicker=byId('dashboard-theme'),allowedThemes=['aurora','ocean','lavender','sunrise'];
   let theme='aurora';try{theme=localStorage.getItem('monttech-theme')||'aurora';}catch(_){}
