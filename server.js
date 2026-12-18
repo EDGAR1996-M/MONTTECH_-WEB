@@ -89,12 +89,7 @@ app.use(session({
   }
 }));
 
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
+const HttpError = require('./utils/http-error');
 
 const asyncRoute = handler => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
