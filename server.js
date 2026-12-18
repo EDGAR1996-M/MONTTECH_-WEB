@@ -250,6 +250,20 @@ async function initializeDatabase() {
     );
     CREATE INDEX IF NOT EXISTS datalab_projects_owner_updated_idx
       ON datalab_projects (admin_id, updated_at DESC);
+    ALTER TABLE datalab_projects
+      ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
+    CREATE TABLE IF NOT EXISTS datalab_templates (
+      id UUID PRIMARY KEY,
+      admin_id UUID NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      schema JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (admin_id, name)
+    );
+    CREATE INDEX IF NOT EXISTS datalab_templates_owner_updated_idx
+      ON datalab_templates (admin_id, updated_at DESC);
   `);
 
   const configuredEmail = process.env.ADMIN_EMAIL ? process.env.ADMIN_EMAIL.trim().toLowerCase() : '';
@@ -477,25 +491,42 @@ function validateDataLabProject(body) {
     if (!Number.isFinite(value)) throw new HttpError(400, `El valor del registro ${index + 1} no es numérico.`);
     const date = textField(record.date, 'Fecha', 40, { required: true });
     if (!Number.isFinite(Date.parse(date))) throw new HttpError(400, `La fecha del registro ${index + 1} no es válida.`);
-    return {
+    const item = {
       date: new Date(date).toISOString(),
       category: textField(record.category, 'Categoría', 120) || 'Sin categoría',
       description: textField(record.description, 'Descripción', 500) || 'Sin descripción',
       value,
       status: textField(record.status, 'Estado', 60) || 'Importado'
     };
+    for (const field of ['crop', 'variety', 'treatment', 'variable', 'unit', 'replicate', 'source']) {
+      if (record[field] !== undefined && record[field] !== null) item[field] = textField(record[field], field, 160);
+    }
+    return item;
   });
-  const bytes = Buffer.byteLength(JSON.stringify(records), 'utf8');
+  const metadata = body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata) ? body.metadata : {};
+  const safeMetadata = {};
+  for (const field of ['templateId', 'templateName', 'description', 'sourceFiles', 'columnMapping', 'filters', 'analysis']) {
+    if (metadata[field] !== undefined) safeMetadata[field] = metadata[field];
+  }
+  const bytes = Buffer.byteLength(JSON.stringify({ records, metadata: safeMetadata }), 'utf8');
   if (bytes > 5 * 1024 * 1024) throw new HttpError(413, 'El proyecto supera el límite de 5 MB. Divide el conjunto en proyectos más pequeños.');
-  return { name, records };
+  return { name, records, metadata: safeMetadata };
+}
+
+function validateDataLabTemplate(body) {
+  const name = textField(body.name, 'Nombre de la plantilla', 100, { required: true, minLength: 2 });
+  const description = textField(body.description, 'Descripción', 500);
+  const schema = body.schema && typeof body.schema === 'object' && !Array.isArray(body.schema) ? body.schema : {};
+  const bytes = Buffer.byteLength(JSON.stringify(schema), 'utf8');
+  if (bytes > 100 * 1024) throw new HttpError(413, 'La configuración de la plantilla supera 100 KB.');
+  return { name, description, schema };
 }
 
 app.get('/api/datalab/projects', requireAdmin, asyncRoute(async (req, res) => {
   const result = await pool.query(
     `SELECT id, name, jsonb_array_length(records)::int AS "recordCount",
       created_at AS "createdAt", updated_at AS "updatedAt"
-     FROM datalab_projects
-     WHERE admin_id = $1
+     FROM datalab_projects WHERE admin_id = $1
      ORDER BY updated_at DESC LIMIT 100`,
     [req.admin.id]
   );
@@ -505,18 +536,31 @@ app.get('/api/datalab/projects', requireAdmin, asyncRoute(async (req, res) => {
 app.post('/api/datalab/projects', requireAdmin, requireCsrf, asyncRoute(async (req, res) => {
   const project = validateDataLabProject(req.body);
   const result = await pool.query(
-    `INSERT INTO datalab_projects (id, admin_id, name, records)
-     VALUES ($1, $2, $3, $4::jsonb)
+    `INSERT INTO datalab_projects (id, admin_id, name, records, metadata)
+     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)
      RETURNING id, name, jsonb_array_length(records)::int AS "recordCount",
        created_at AS "createdAt", updated_at AS "updatedAt"`,
-    [crypto.randomUUID(), req.admin.id, project.name, JSON.stringify(project.records)]
+    [crypto.randomUUID(), req.admin.id, project.name, JSON.stringify(project.records), JSON.stringify(project.metadata)]
   );
   res.status(201).json({ project: result.rows[0] });
 }));
 
+app.put('/api/datalab/projects/:id', requireAdmin, requireCsrf, asyncRoute(async (req, res) => {
+  const project = validateDataLabProject(req.body);
+  const result = await pool.query(
+    `UPDATE datalab_projects SET name=$3, records=$4::jsonb, metadata=$5::jsonb, updated_at=now()
+     WHERE id=$1 AND admin_id=$2
+     RETURNING id, name, jsonb_array_length(records)::int AS "recordCount",
+       created_at AS "createdAt", updated_at AS "updatedAt"`,
+    [validId(req.params.id), req.admin.id, project.name, JSON.stringify(project.records), JSON.stringify(project.metadata)]
+  );
+  if (!result.rowCount) throw new HttpError(404, 'No se encontró el proyecto guardado.');
+  res.json({ project: result.rows[0] });
+}));
+
 app.get('/api/datalab/projects/:id', requireAdmin, asyncRoute(async (req, res) => {
   const result = await pool.query(
-    `SELECT id, name, records, created_at AS "createdAt", updated_at AS "updatedAt"
+    `SELECT id, name, records, metadata, created_at AS "createdAt", updated_at AS "updatedAt"
      FROM datalab_projects WHERE id = $1 AND admin_id = $2`,
     [validId(req.params.id), req.admin.id]
   );
@@ -530,6 +574,34 @@ app.delete('/api/datalab/projects/:id', requireAdmin, requireCsrf, asyncRoute(as
     [validId(req.params.id), req.admin.id]
   );
   if (!result.rowCount) throw new HttpError(404, 'No se encontró el proyecto guardado.');
+  res.status(204).end();
+}));
+
+app.get('/api/datalab/templates', requireAdmin, asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    `SELECT id, name, description, schema, created_at AS "createdAt", updated_at AS "updatedAt"
+     FROM datalab_templates WHERE admin_id=$1 ORDER BY updated_at DESC LIMIT 100`,
+    [req.admin.id]
+  );
+  res.json({ templates: result.rows });
+}));
+
+app.post('/api/datalab/templates', requireAdmin, requireCsrf, asyncRoute(async (req, res) => {
+  const template = validateDataLabTemplate(req.body);
+  const result = await pool.query(
+    `INSERT INTO datalab_templates (id, admin_id, name, description, schema)
+     VALUES ($1,$2,$3,$4,$5::jsonb)
+     ON CONFLICT (admin_id, name) DO UPDATE SET description=EXCLUDED.description,
+       schema=EXCLUDED.schema, updated_at=now()
+     RETURNING id, name, description, schema, created_at AS "createdAt", updated_at AS "updatedAt"`,
+    [crypto.randomUUID(), req.admin.id, template.name, template.description, JSON.stringify(template.schema)]
+  );
+  res.status(201).json({ template: result.rows[0] });
+}));
+
+app.delete('/api/datalab/templates/:id', requireAdmin, requireCsrf, asyncRoute(async (req, res) => {
+  const result = await pool.query('DELETE FROM datalab_templates WHERE id=$1 AND admin_id=$2', [validId(req.params.id), req.admin.id]);
+  if (!result.rowCount) throw new HttpError(404, 'No se encontró la plantilla.');
   res.status(204).end();
 }));
 
